@@ -1,0 +1,288 @@
+```html
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>Universe Explorer</title>
+
+<style>
+body{
+margin:0;
+overflow:hidden;
+background:black;
+font-family:sans-serif;
+color:white;
+}
+
+#ui{
+position:absolute;
+top:10px;
+left:10px;
+background:rgba(0,0,0,0.5);
+padding:10px;
+border-radius:6px;
+}
+</style>
+
+</head>
+<body>
+
+<div id="ui">
+🚀 Universe Explorer<br>
+WASD移動 / Q E上下 / Shiftワープ<br>
+位置: <span id="pos">0 0 0</span>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+
+<script>
+
+const scene=new THREE.Scene();
+
+const camera=new THREE.PerspectiveCamera(
+75,
+window.innerWidth/window.innerHeight,
+0.1,
+50000
+);
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth,window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+
+// 星フィールド
+const starGeo=new THREE.BufferGeometry();
+let starVerts=[];
+
+for(let i=0;i<40000;i++){
+
+starVerts.push(
+THREE.MathUtils.randFloatSpread(20000),
+THREE.MathUtils.randFloatSpread(20000),
+THREE.MathUtils.randFloatSpread(20000)
+);
+
+}
+
+starGeo.setAttribute(
+"position",
+new THREE.Float32BufferAttribute(starVerts,3)
+);
+
+const starMat=new THREE.PointsMaterial({
+color:0xffffff,
+size:1
+});
+
+const stars=new THREE.Points(starGeo,starMat);
+scene.add(stars);
+
+
+// 星雲
+function createNebula(x,y,z,color){
+
+const geo=new THREE.SphereGeometry(800,32,32);
+
+const mat=new THREE.MeshBasicMaterial({
+color:color,
+transparent:true,
+opacity:0.12
+});
+
+const nebula=new THREE.Mesh(geo,mat);
+
+nebula.position.set(x,y,z);
+
+scene.add(nebula);
+
+}
+
+createNebula(2000,0,-3000,0x8844ff);
+createNebula(-2500,500,-4000,0x44aaff);
+
+
+// 惑星生成
+let planets=[];
+
+function createPlanet(){
+
+const size=80+Math.random()*120;
+
+const geo=new THREE.SphereGeometry(size,64,64);
+
+const mat=new THREE.MeshStandardMaterial({
+color:new THREE.Color(
+Math.random(),
+Math.random(),
+Math.random()
+)
+});
+
+const planet=new THREE.Mesh(geo,mat);
+
+planet.position.set(
+Math.random()*8000-4000,
+Math.random()*2000-1000,
+Math.random()*8000-4000
+);
+
+scene.add(planet);
+
+planets.push({
+mesh:planet,
+size:size
+});
+
+}
+
+for(let i=0;i<15;i++) createPlanet();
+
+
+// 光
+const light=new THREE.PointLight(0xffffff,2);
+light.position.set(500,500,500);
+scene.add(light);
+
+
+// 宇宙船
+const shipGeo=new THREE.ConeGeometry(4,10,8);
+const shipMat=new THREE.MeshStandardMaterial({color:0x00ffff});
+const ship=new THREE.Mesh(shipGeo,shipMat);
+scene.add(ship);
+
+
+// 地表
+const groundGeo=new THREE.PlaneGeometry(4000,4000,100,100);
+const groundMat=new THREE.MeshStandardMaterial({
+color:0x228844,
+wireframe:false
+});
+
+const ground=new THREE.Mesh(groundGeo,groundMat);
+ground.rotation.x=-Math.PI/2;
+ground.visible=false;
+scene.add(ground);
+
+
+camera.position.z=40;
+
+
+// 入力
+let keys={};
+
+document.addEventListener("keydown",e=>{
+keys[e.key.toLowerCase()]=true;
+});
+
+document.addEventListener("keyup",e=>{
+keys[e.key.toLowerCase()]=false;
+});
+
+
+// マウス視点
+let mouseDown=false;
+
+document.addEventListener("mousedown",()=>mouseDown=true);
+document.addEventListener("mouseup",()=>mouseDown=false);
+
+document.addEventListener("mousemove",e=>{
+
+if(!mouseDown) return;
+
+camera.rotation.y -= e.movementX*0.002;
+camera.rotation.x -= e.movementY*0.002;
+
+});
+
+
+// 移動
+function move(){
+
+let speed=2;
+
+if(keys["shift"]) speed=10;
+
+if(keys["w"]) ship.position.z-=speed;
+if(keys["s"]) ship.position.z+=speed;
+if(keys["a"]) ship.position.x-=speed;
+if(keys["d"]) ship.position.x+=speed;
+
+if(keys["q"]) ship.position.y+=speed;
+if(keys["e"]) ship.position.y-=speed;
+
+
+// カメラ追従
+camera.position.x=ship.position.x;
+camera.position.y=ship.position.y+20;
+camera.position.z=ship.position.z+50;
+
+camera.lookAt(ship.position);
+
+
+// 座標表示
+document.getElementById("pos").textContent=
+Math.floor(ship.position.x)+" "+
+Math.floor(ship.position.y)+" "+
+Math.floor(ship.position.z);
+
+
+// 惑星接近
+ground.visible=false;
+
+for(let p of planets){
+
+let dist=ship.position.distanceTo(p.mesh.position);
+
+if(dist<p.size+120){
+
+ground.visible=true;
+
+ground.position.copy(p.mesh.position);
+
+camera.position.y=80;
+
+}
+
+}
+
+}
+
+
+// アニメーション
+function animate(){
+
+requestAnimationFrame(animate);
+
+move();
+
+// 惑星回転
+for(let p of planets){
+
+p.mesh.rotation.y+=0.001;
+
+}
+
+stars.rotation.y+=0.0002;
+
+renderer.render(scene,camera);
+
+}
+
+animate();
+
+
+// リサイズ
+window.addEventListener("resize",()=>{
+
+camera.aspect=window.innerWidth/window.innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(window.innerWidth,window.innerHeight);
+
+});
+
+</script>
+
+</body>
+</html>
+```
